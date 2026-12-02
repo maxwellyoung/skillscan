@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { ChevronRight, Check, Copy } from 'lucide-react';
+import { buildBadgeMarkdown } from '@/lib/badge';
 import { ScanResult, Finding } from '@/lib/types';
 
 // Spring presets — physics-first
@@ -79,6 +80,7 @@ function DotMatrixLoader({ label = 'Scanning' }: { label?: string }) {
 
 export default function Home() {
   const [input, setInput] = useState('');
+  const [scannedTargetUrl, setScannedTargetUrl] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,11 +92,19 @@ export default function Home() {
   // Abandoned scans are aborted so they stop using the server's concurrency and rate limits.
   const scanAbortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => {
+    const queryTarget = new URLSearchParams(window.location.search).get('target')?.trim();
+    if (queryTarget) {
+      setInput(queryTarget);
+    }
+  }, []);
+
   // A verdict only describes the input it scanned: drop it (and any pending scan) when the input changes.
   const changeInput = (value: string) => {
     scanIdRef.current += 1;
     scanAbortRef.current?.abort();
     setInput(value);
+    setScannedTargetUrl(null);
     setResult(null);
     setError(null);
     setScanning(false);
@@ -132,6 +142,7 @@ export default function Home() {
       const data = await res.json();
       if (scanId !== scanIdRef.current) return;
       if (!res.ok) throw new Error(data.error || 'Scan failed');
+      setScannedTargetUrl(type === 'url' ? value : null);
       setResult(data);
     } catch (err) {
       if (scanId !== scanIdRef.current) return;
@@ -277,7 +288,13 @@ export default function Home() {
 
             <div ref={resultsRef} className="scroll-mt-6" aria-live="polite">
               <AnimatePresence mode="wait">
-                {result && <Results key={result.fetchedAt ?? 'result'} result={result} />}
+                {result && (
+                  <Results
+                    key={result.fetchedAt ?? 'result'}
+                    result={result}
+                    targetUrl={scannedTargetUrl}
+                  />
+                )}
               </AnimatePresence>
             </div>
           </div>
@@ -286,14 +303,24 @@ export default function Home() {
         </main>
 
         <footer className="px-6 py-5 flex flex-wrap items-center justify-between gap-3 text-[12px] text-white/45">
-          <a
-            href="https://ninetynine.digital"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-white/70 transition-colors duration-200"
-          >
-            ninetynine.digital
-          </a>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="https://www.ninetynine.digital"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-white/70 transition-colors duration-200"
+            >
+              99 digital · dev &amp; design lab
+            </a>
+            <a
+              href="https://www.ninetynine.digital/work"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-white/55 hover:text-white/80 transition-colors duration-200"
+            >
+              Fixed-scope audits
+            </a>
+          </div>
           <Link href="/privacy" className="text-white/60 hover:text-white/80">Privacy</Link>
         </footer>
       </div>
@@ -401,7 +428,7 @@ function worstSeverity(findings: Finding[]): Finding['severity'] {
   );
 }
 
-function Results({ result }: { result: ScanResult }) {
+function Results({ result, targetUrl }: { result: ScanResult; targetUrl: string | null }) {
   // Scanner output is already severity-sorted, so categories appear worst-first.
   const findingsByCategory = result.findings.reduce((acc, f) => {
     const cat = f.category || 'General';
@@ -593,6 +620,22 @@ function Results({ result }: { result: ScanResult }) {
           );
         })}
       </div>
+
+      {targetUrl && result.sourceType && result.sourceType !== 'code' && (
+        <div className="mt-6 rounded-lg border border-white/[0.08] bg-white/[0.02] p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-white/80">README Badge</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`/api/badge?target=${encodeURIComponent(targetUrl)}`}
+              alt="SkillScan status badge preview"
+              height={20}
+              className="h-5 w-auto"
+            />
+          </div>
+          <CopyCommand command={buildBadgeMarkdown(targetUrl)} />
+        </div>
+      )}
 
       <p className="mt-5 text-[12px] leading-relaxed text-white/60 text-pretty">
         Static checks can miss risky behavior. Review the exact version and anything the scanner skipped before installing.

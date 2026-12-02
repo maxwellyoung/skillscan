@@ -18,6 +18,7 @@ SkillScan helps prioritize manual review before installation. It checks bounded 
 
 ## Features
 
+- Embeddable SVG README badge endpoint (`GET /api/badge?target=<github-or-npm-or-openvsx-url>`) with CDN caching and one-click Markdown copy from scan results.
 - ClawdHub and Claude Code skill attack detection.
 - MCP server and GitHub repository scanning.
 - npm package metadata and lifecycle-script scanning.
